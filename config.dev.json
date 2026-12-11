@@ -1,0 +1,17 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8473
+  },
+  "roots": [
+    {
+      "name": "示例书库",
+      "path": "samples"
+    }
+  ],
+  "reading": {
+    "font_size": 20,
+    "chars_per_line": 26,
+    "lines_per_page": 20
+  }
+}

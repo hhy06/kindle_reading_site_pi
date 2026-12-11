@@ -1,0 +1,17 @@
+[Unit]
+Description=Kindle reading site
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/software/kindle_reading
+Environment=HOME=/home/pi
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/pi/software/kindle_reading/run.py --config /home/pi/software/kindle_reading/config.json
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

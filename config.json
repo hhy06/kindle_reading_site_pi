@@ -1,0 +1,51 @@
+{
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8473
+  },
+  "roots": [
+    {
+      "name": "书库",
+      "path": "/home/pi/Downloads/wsj/books"
+    },
+    {
+      "name": "Calibre 书库",
+      "path": "/home/pi/Calibre Library"
+    }
+  ],
+  "library": {
+    "extensions": [
+      ".txt",
+      ".epub",
+      ".mobi",
+      ".azw3",
+      ".azw",
+      ".prc",
+      ".pdf",
+      ".html",
+      ".htm"
+    ],
+    "skip_hidden": true
+  },
+  "reading": {
+    "font_family": "serif",
+    "font_size": 20,
+    "line_height": 1.45,
+    "chars_per_line": 26,
+    "lines_per_page": 20,
+    "page_slack": 0.86,
+    "paragraph_indent": 2,
+    "text_align": "justify",
+    "background": "#ffffff",
+    "foreground": "#111111"
+  },
+  "cache": {
+    "dir": "data/cache",
+    "ebook_convert": "ebook-convert",
+    "convert_timeout": 300
+  },
+  "progress": {
+    "db": "data/progress.db",
+    "recent_limit": 8
+  }
+}
