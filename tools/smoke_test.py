@@ -56,6 +56,10 @@ def main():
     status, _, body = get("/read?" + urllib.parse.urlencode({"book": book_id, "page": 1}))
     check(status == 200 and "第 1 /" in body, "打开 txt 进入第 1 页")
     check("<script" not in body.lower(), "阅读页没有 JavaScript")
+    check(
+        'class="tap prev"' not in body and 'class="tap next"' in body,
+        "第一页只有右半屏下一页热区",
+    )
 
     match = re.search(r"第 1 / (\d+) 页", body)
     check(bool(match), "显示页码")
@@ -70,6 +74,10 @@ def main():
     check(bool(next_link), "存在下一页链接")
     status, _, body2 = get(next_link)
     check("第 2 /" in body2, "翻到第 2 页")
+    check(
+        'class="tap prev"' in body2 and 'class="tap next"' in body2,
+        "左右半屏翻页热区存在",
+    )
 
     status, _, body3 = get("/read?" + urllib.parse.urlencode({"book": book_id}))
     check("第 2 /" in body3, "重新打开回到第 2 页（进度已保存）")

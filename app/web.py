@@ -64,7 +64,13 @@ h1 { font-size: 1.12em; margin: 0 0 12px; }
   margin: 0.8em 0 0.6em; line-height: 1.35;
 }
 .page h3 { font-size: 1em; margin: 0.7em 0 0.5em; }
-.nav { margin-top: 10px; }
+.tap {
+  position: fixed; top: 0; bottom: 0; width: 50%;
+  z-index: 1; background: transparent; cursor: pointer;
+}
+.tap.prev { left: 0; }
+.tap.next { right: 0; }
+.nav { margin-top: 10px; position: relative; z-index: 2; }
 .nav table { width: 100%; border-collapse: collapse; }
 .nav td { padding: 0; vertical-align: middle; }
 .nav td.side { width: 25%; }
@@ -618,8 +624,19 @@ class App(object):
         parts = [
             self._head(book["title"]),
             "<body>",
-            '<div class="page">',
         ]
+        # 无 JavaScript：用覆盖屏幕左右半边的链接实现“点击翻页”
+        if page > 1:
+            parts.append(
+                '<a class="tap prev" href="%s" aria-label="上一页"></a>'
+                % html.escape(self._url("/read", book=book["id"], page=page - 1))
+            )
+        if page < total:
+            parts.append(
+                '<a class="tap next" href="%s" aria-label="下一页"></a>'
+                % html.escape(self._url("/read", book=book["id"], page=page + 1))
+            )
+        parts.append('<div class="page">')
 
         for level, text, cont in blocks:
             if level:
