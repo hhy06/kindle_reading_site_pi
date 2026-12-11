@@ -64,18 +64,23 @@ h1 { font-size: 1.12em; margin: 0 0 12px; }
   margin: 0.8em 0 0.6em; line-height: 1.35;
 }
 .page h3 { font-size: 1em; margin: 0.7em 0 0.5em; }
-.nav { margin-top: 12px; overflow: hidden; }
-.nav a, .nav span {
-  display: block; float: left; width: 48%; padding: 0.75em 0;
+.nav { margin-top: 10px; }
+.nav table { width: 100%; border-collapse: collapse; }
+.nav td { padding: 0; vertical-align: middle; }
+.nav td.side { width: 25%; }
+.nav td.mid {
+  width: 50%; text-align: center; color: #666666;
+  font-size: 0.55em; line-height: 1.6; padding: 0 3px;
+}
+.nav td.mid a { color: #444444; text-decoration: underline; }
+.nav a.prev, .nav span.prev, .nav a.next, .nav span.next {
+  display: block; padding: 0.75em 0;
   text-align: center; font-size: 1em; border-radius: 4px;
 }
-.nav a { background: #333333; color: #ffffff; text-decoration: none; }
-.nav .next { float: right; }
-.nav .off { background: #d8d4ca; color: #777777; }
-.page-no {
-  text-align: center; font-size: 0.65em; color: #666666;
-  margin-top: 6px;
+.nav a.prev, .nav a.next {
+  background: #333333; color: #ffffff; text-decoration: none;
 }
+.nav .off { background: #d8d4ca; color: #777777; }
 .list { list-style: none; margin: 0; padding: 0; font-size: 0.82em; }
 .list li { border-bottom: 1px solid #dddddd; }
 .list a { display: block; padding: 0.7em 0.1em; line-height: 1.4; word-wrap: break-word; }
@@ -602,18 +607,17 @@ class App(object):
     def _reading_page(self, handler, book, meta, blocks, page, total):
         toc = meta.get("toc") or []
         is_pdf = book["path"].lower().endswith(".pdf")
-        top = '<div class="top"><a href="/">书架</a>'
+        percent = int(round(page * 100.0 / total))
+        middle = '<a href="/">书架</a>'
         if toc:
-            top += ' · <a href="%s">目录</a>' % html.escape(
+            middle += ' · <a href="%s">目录</a>' % html.escape(
                 self._url("/toc", book=book["id"])
             )
-        top += '<span class="pg">%d%%</span></div>' % int(round(page * 100.0 / total))
+        middle += "<br>%d%% · 第 %d / %d 页" % (percent, page, total)
 
         parts = [
             self._head(book["title"]),
             "<body>",
-            top,
-            '<div class="book-title">%s</div>' % html.escape(book["title"]),
             '<div class="page">',
         ]
 
@@ -626,23 +630,23 @@ class App(object):
                 parts.append("<p%s>%s</p>" % (css_class, html.escape(text)))
 
         parts.append("</div>")
-        parts.append('<div class="page-no">第 %d / %d 页</div>' % (page, total))
-        parts.append('<div class="nav">')
+        parts.append('<div class="nav"><table><tr>')
         if page > 1:
             parts.append(
-                '<a href="%s">上一页</a>'
+                '<td class="side"><a class="prev" href="%s">上一页</a></td>'
                 % html.escape(self._url("/read", book=book["id"], page=page - 1))
             )
         else:
-            parts.append('<span class="off">上一页</span>')
+            parts.append('<td class="side"><span class="prev off">上一页</span></td>')
+        parts.append('<td class="mid">%s</td>' % middle)
         if page < total:
             parts.append(
-                '<a class="next" href="%s">下一页</a>'
+                '<td class="side"><a class="next" href="%s">下一页</a></td>'
                 % html.escape(self._url("/read", book=book["id"], page=page + 1))
             )
         else:
-            parts.append('<span class="next off">下一页</span>')
-        parts.append("</div>")
+            parts.append('<td class="side"><span class="next off">下一页</span></td>')
+        parts.append("</tr></table></div>")
         if is_pdf:
             parts.append(
                 '<div class="note">PDF 为次要支持格式，文字可能不完整；'
