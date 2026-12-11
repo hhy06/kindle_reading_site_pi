@@ -72,7 +72,7 @@ class Store(object):
         return dict(row) if row else None
 
     def ensure_book(self, bid, path, title, size, mtime):
-        """打开书籍时登记；已有记录只更新文件信息，保留提取出的书名。"""
+        """打开书籍时登记；书名始终跟随磁盘上的原始文件名。"""
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT id FROM books WHERE id = ?", (bid,),
@@ -80,9 +80,9 @@ class Store(object):
             now = _now()
             if row:
                 connection.execute(
-                    "UPDATE books SET path = ?, size = ?, mtime = ?, updated = ? "
-                    "WHERE id = ?",
-                    (path, size, mtime, now, bid),
+                    "UPDATE books SET path = ?, title = ?, size = ?, mtime = ?, "
+                    "updated = ? WHERE id = ?",
+                    (path, title, size, mtime, now, bid),
                 )
             else:
                 connection.execute(

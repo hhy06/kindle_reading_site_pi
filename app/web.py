@@ -288,9 +288,7 @@ class App(object):
                 data = self._text_cache(book)
                 if not data:
                     data = extract.get_text(path, self.cache_dir, self.config)
-                title = extract.clean_title(
-                    data.get("title"), title_from_path(path),
-                )
+                title = title_from_path(path)
                 self.store.update_book_info(
                     bid, title, stat.st_size, stat.st_mtime,
                 )
@@ -411,7 +409,7 @@ class App(object):
                     % (
                         html.escape(self._url("/read", book=item["id"], page=page)),
                         html.escape(meta),
-                        html.escape(item["title"]),
+                        html.escape(title_from_path(item["path"])),
                     )
                 )
             parts.append("</ul>")
@@ -716,6 +714,8 @@ class App(object):
             raise HttpError(
                 404, "文件不存在或已不在配置的书库目录中：%s" % book["path"],
             )
+        # 书名始终跟随磁盘上的原始文件名，旧记录也能立即显示正确名称
+        book["title"] = title_from_path(book["path"])
         return book
 
     def _param(self, query, name, default=""):

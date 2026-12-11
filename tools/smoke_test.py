@@ -78,7 +78,7 @@ def main():
     open_url = "/open?" + urllib.parse.urlencode({"root": 0, "path": "示例书.epub"})
     status, final_url, body = get(open_url)
     check(status == 200, "打开 epub")
-    check("示例电子书" in body, "epub 标题正确")
+    check("示例书.epub" in body, "epub 标题使用原始文件名")
     check("第一章" in body or "第二章" in body, "epub 正文可读")
     check("目录" in body, "epub 有目录入口")
 

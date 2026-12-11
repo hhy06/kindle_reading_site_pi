@@ -473,15 +473,6 @@ def _extract(path, config):
     return _htmlz_blocks(path, config)
 
 
-def clean_title(title, fallback):
-    if title:
-        title = normalize_text(title).strip(" \"'“”")
-        if title and len(title) <= 200:
-            if title.lower() not in ("unknown", "untitled", "no title", "title"):
-                return title
-    return fallback
-
-
 def text_cache_path(cache_dir, bid):
     return os.path.join(cache_dir, "text", bid + ".json")
 
@@ -537,8 +528,9 @@ def get_text(book_path, cache_dir, config):
     if cached:
         return cached
 
-    title, blocks = _extract(book_path, config)
+    _, blocks = _extract(book_path, config)
     if not blocks:
         raise ExtractError("这本书没有可提取的文字（可能是漫画或扫描版）")
-    title = clean_title(title, title_from_path(book_path))
+    # 书名使用原始文件名（含扩展名），不使用电子书内部元数据
+    title = title_from_path(book_path)
     return write_text_cache(cache_dir, bid, book_path, title, blocks)

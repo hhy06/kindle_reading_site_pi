@@ -184,5 +184,5 @@ class Library(object):
 
 
 def title_from_path(path):
-    stem = os.path.splitext(os.path.basename(path))[0]
-    return stem.strip() or os.path.basename(path)
+    """书名直接使用原始文件名（含扩展名），与目录浏览里看到的保持一致。"""
+    return os.path.basename(path)
