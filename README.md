@@ -106,16 +106,22 @@ powershell -ExecutionPolicy Bypass -File deploy\deploy.ps1
 脚本会：
 
 1. 把 `run.py`、`app/`、`config.json` 同步到 `/home/pi/software/kindle_reading`
-2. 安装 `deploy/kindle-reading.service` 并启动
+2. 安装 `deploy/kindle-reading.service`，设置开机自启并（重新）启动
 3. 保留远端的 `data/`（缓存和阅读进度不会被覆盖）
+
+服务已注册为 systemd 服务 `kindle-reading`，并已 `enable` 开机自启；`Restart=always` 会在进程异常退出 3 秒后自动拉起。
 
 常用命令：
 
 ```bash
 ssh 192.168.1.99 -l pi
-systemctl status kindle-reading
-sudo systemctl restart kindle-reading
-journalctl -u kindle-reading -f
+systemctl status kindle-reading          # 查看运行状态
+sudo systemctl start kindle-reading      # 启动
+sudo systemctl stop kindle-reading       # 停止
+sudo systemctl restart kindle-reading    # 重启（改配置后使用）
+systemctl is-enabled kindle-reading      # 查看是否开机自启（enabled）
+sudo systemctl disable kindle-reading    # 取消开机自启
+journalctl -u kindle-reading -f          # 实时日志
 ```
 
 在 Kindle 浏览器打开：
