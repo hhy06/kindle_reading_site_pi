@@ -26,7 +26,30 @@ def _is_under(path, root):
 def book_id(path):
     """同一路径始终得到同一个 id，阅读进度不随阅读终端变化。"""
     key = _normcase(path)
-    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(key.encode("utf-8", "surrogateescape")).hexdigest()[:16]
+
+
+def display_name(name):
+    """把文件名转成可以直接输出到 HTML 的字符串。
+
+    Linux 上非 UTF-8 文件名会被 Python 表示成 surrogateescape 代理字符，
+    直接写进响应会抛 UnicodeEncodeError。这里优先按 UTF-8 解码，
+    失败后再尝试 GB18030（常见于从 Windows 拷来的中文文件名）。
+    """
+    raw = os.fsencode(name)
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    try:
+        return raw.decode("gb18030")
+    except UnicodeDecodeError:
+        return raw.decode("utf-8", "replace")
+
+
+def display_rel(rel):
+    """把相对路径里的每一段都转成可显示文本。"""
+    return "/".join(display_name(part) for part in (rel or "").split("/") if part)
 
 
 def human_size(size):
@@ -146,10 +169,11 @@ class Library(object):
                 if not _is_under(real, root["path"]):
                     continue
                 child_rel = posixpath.join(rel_path, name) if rel_path else name
+                label = display_name(name)
                 try:
                     if entry.is_dir(follow_symlinks=True):
                         dirs.append({
-                            "name": name,
+                            "name": label,
                             "rel": child_rel,
                             "type": "dir",
                         })
@@ -162,7 +186,7 @@ class Library(object):
                 except OSError:
                     continue
                 files.append({
-                    "name": name,
+                    "name": label,
                     "rel": child_rel,
                     "size": stat.st_size,
                     "size_text": human_size(stat.st_size),
@@ -185,4 +209,4 @@ class Library(object):
 
 def title_from_path(path):
     """书名直接使用原始文件名（含扩展名），与目录浏览里看到的保持一致。"""
-    return os.path.basename(path)
+    return display_name(os.path.basename(path))

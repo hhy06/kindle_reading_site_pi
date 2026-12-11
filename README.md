@@ -134,6 +134,7 @@ http://192.168.1.99:8473/
 
 ## 关于格式
 
+- 目录里的 GBK 等非 UTF-8 文件名可以正常显示和打开；calibre 转换时会自动复制成临时 ASCII 文件名
 - `.txt`：自动识别 UTF-8 / UTF-16 / GB18030 / Big5；没有空行时按“一行一段”处理
 - `.epub`：标准库直接解析 spine；损坏的 EPUB 会再尝试 calibre
 - `.mobi` / `.azw3` / `.azw` / `.prc` / `.pdf`：调用 `ebook-convert ... --disable-font-rescaling` 转成 htmlz 后提取文字

@@ -394,8 +394,17 @@ def _htmlz_blocks(path, config):
     workdir = tempfile.mkdtemp(prefix="convert-", dir=cache_dir)
     target = os.path.join(workdir, "book.htmlz")
     try:
+        source = path
+        try:
+            path.encode("utf-8")
+        except UnicodeEncodeError:
+            # 非 UTF-8 文件名（GBK 等）会让 calibre 打不开，
+            # 复制到工作目录里用纯 ASCII 文件名再转换
+            extension = os.path.splitext(path)[1]
+            source = os.path.join(workdir, "input" + extension)
+            shutil.copyfile(path, source)
         _run_converter(
-            executable, path, target,
+            executable, source, target,
             int(config.get("cache.convert_timeout", 300)),
         )
         try:

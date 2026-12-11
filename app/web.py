@@ -21,7 +21,9 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from . import extract
 from .config import Config  # noqa: F401  (类型提示用途)
-from .library import Library, LibraryError, book_id, title_from_path
+from .library import (
+    Library, LibraryError, book_id, display_rel, title_from_path,
+)
 from .pages import paginate
 from .store import Store
 
@@ -367,7 +369,9 @@ class App(object):
     def handle(self, handler):
         parsed = urlparse(handler.path)
         route = parsed.path
-        query = parse_qs(parsed.query, keep_blank_values=True)
+        query = parse_qs(
+            parsed.query, keep_blank_values=True, errors="surrogateescape",
+        )
         try:
             if route == "/":
                 self._home(handler, query)
@@ -468,7 +472,8 @@ class App(object):
             raise HttpError(404, str(exc))
 
         root = data["root"]
-        title = root["name"] + (" / " + data["rel"] if data["rel"] else "")
+        rel_text = display_rel(data["rel"])
+        title = root["name"] + (" / " + rel_text if rel_text else "")
         parts = [
             self._head(title),
             "<body>",
@@ -476,9 +481,9 @@ class App(object):
             '<span class="pg">%s</span></div>' % html.escape(root["name"]),
             "<h1>%s</h1>" % html.escape(root["name"]),
         ]
-        if data["rel"]:
+        if rel_text:
             parts.append(
-                '<div class="path">当前位置：%s</div>' % html.escape(data["rel"])
+                '<div class="path">当前位置：%s</div>' % html.escape(rel_text)
             )
 
         parts.append('<ul class="list">')
@@ -753,7 +758,9 @@ class App(object):
 
     def _url(self, route, **params):
         pairs = [(key, value) for key, value in params.items() if value is not None]
-        return route + ("?" + urlencode(pairs) if pairs else "")
+        return route + (
+            "?" + urlencode(pairs, errors="surrogateescape") if pairs else ""
+        )
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -770,7 +777,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def send_html(self, status, body):
-        data = body.encode("utf-8")
+        # 兜底：任何意外的代理字符都不该让页面 500
+        data = body.encode("utf-8", "replace")
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -785,7 +793,7 @@ class _Handler(BaseHTTPRequestHandler):
             pass
 
     def send_text(self, text, status=200):
-        data = text.encode("utf-8")
+        data = text.encode("utf-8", "replace")
         self.send_response(status)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))

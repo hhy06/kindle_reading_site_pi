@@ -34,6 +34,30 @@ def _now():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _path_value(path):
+    """SQLite 的 TEXT 存不了 surrogateescape 字符，必要时改成 BLOB。"""
+    raw = os.fsencode(path)
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return sqlite3.Binary(raw)
+    return path
+
+
+def _path_text(value):
+    if isinstance(value, memoryview):
+        value = bytes(value)
+    if isinstance(value, (bytes, bytearray)):
+        return os.fsdecode(bytes(value))
+    return value
+
+
+def _book_row(row):
+    data = dict(row)
+    data["path"] = _path_text(data.get("path"))
+    return data
+
+
 class Store(object):
     def __init__(self, db_path):
         self.db_path = db_path
@@ -61,15 +85,15 @@ class Store(object):
                 "SELECT id, path, title, size, mtime, total_pages, layout_key "
                 "FROM books WHERE id = ?", (bid,),
             ).fetchone()
-        return dict(row) if row else None
+        return _book_row(row) if row else None
 
     def get_book_by_path(self, path):
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT id, path, title, size, mtime, total_pages, layout_key "
-                "FROM books WHERE path = ?", (path,),
+                "FROM books WHERE path = ?", (_path_value(path),),
             ).fetchone()
-        return dict(row) if row else None
+        return _book_row(row) if row else None
 
     def ensure_book(self, bid, path, title, size, mtime):
         """打开书籍时登记；书名始终跟随磁盘上的原始文件名。"""
@@ -78,17 +102,18 @@ class Store(object):
                 "SELECT id FROM books WHERE id = ?", (bid,),
             ).fetchone()
             now = _now()
+            path_value = _path_value(path)
             if row:
                 connection.execute(
                     "UPDATE books SET path = ?, title = ?, size = ?, mtime = ?, "
                     "updated = ? WHERE id = ?",
-                    (path, title, size, mtime, now, bid),
+                    (path_value, title, size, mtime, now, bid),
                 )
             else:
                 connection.execute(
                     "INSERT INTO books (id, path, title, size, mtime, total_pages, "
                     "layout_key, updated) VALUES (?, ?, ?, ?, ?, 0, '', ?)",
-                    (bid, path, title, size, mtime, now),
+                    (bid, path_value, title, size, mtime, now),
                 )
         return self.get_book(bid)
 
@@ -131,4 +156,4 @@ class Store(object):
                 "FROM progress p JOIN books b ON b.id = p.book_id "
                 "ORDER BY p.updated DESC LIMIT ?", (int(limit),),
             ).fetchall()
-        return [dict(row) for row in rows]
+        return [_book_row(row) for row in rows]

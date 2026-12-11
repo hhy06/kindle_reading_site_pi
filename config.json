@@ -5,8 +5,16 @@
   },
   "roots": [
     {
-      "name": "书库",
+      "name": "wsj",
+      "path": "/home/pi/Downloads/wsj"
+    },
+    {
+      "name": "wsj-books书库",
       "path": "/home/pi/Downloads/wsj/books"
+    },
+    {
+      "name": "transf|webd",
+      "path": "/home/pi/transf"
     },
     {
       "name": "Calibre 书库",
@@ -34,7 +42,7 @@
     "chars_per_line": 26,
     "lines_per_page": 20,
     "page_slack": 0.86,
-    "paragraph_indent": 2,
+    "paragraph_indent": 0,
     "text_align": "justify",
     "background": "#ffffff",
     "foreground": "#111111"
