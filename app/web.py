@@ -494,27 +494,28 @@ class App(object):
                     "/browse", root=root_index, path=data["parent"],
                 ))
             )
-        for directory in data["dirs"]:
-            parts.append(
-                '<li><a class="dir" href="%s">%s/</a></li>'
-                % (
-                    html.escape(self._url(
-                        "/browse", root=root_index, path=directory["rel"],
-                    )),
-                    html.escape(directory["name"]),
+        for item in data["entries"]:
+            if item["type"] == "dir":
+                parts.append(
+                    '<li><a class="dir" href="%s">%s/</a></li>'
+                    % (
+                        html.escape(self._url(
+                            "/browse", root=root_index, path=item["rel"],
+                        )),
+                        html.escape(item["name"]),
+                    )
                 )
-            )
-        for book in data["files"]:
-            parts.append(
-                '<li><a href="%s"><span class="meta">%s</span>%s</a></li>'
-                % (
-                    html.escape(self._url(
-                        "/open", root=root_index, path=book["rel"],
-                    )),
-                    html.escape(book.get("size_text") or ""),
-                    html.escape(book["name"]),
+            else:
+                parts.append(
+                    '<li><a href="%s"><span class="meta">%s</span>%s</a></li>'
+                    % (
+                        html.escape(self._url(
+                            "/open", root=root_index, path=item["rel"],
+                        )),
+                        html.escape(item.get("size_text") or ""),
+                        html.escape(item["name"]),
+                    )
                 )
-            )
         parts.append("</ul>")
 
         if data["empty"]:

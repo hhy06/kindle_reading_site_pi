@@ -9,7 +9,7 @@
 ## 功能
 
 - 首页列出 `config.json` 中配置的多个书库根目录
-- 像 `python -m http.server` 一样逐级浏览目录，选择电子书
+- 像 `python -m http.server` 一样逐级浏览目录；文件和文件夹按最近修改时间排序，最新的在最上方
 - 支持 `.txt`、`.epub`、`.html` 直接解析；`.mobi`、`.azw3`、`.azw`、`.prc`、`.pdf` 通过 calibre 的 `ebook-convert` 转文本
 - 服务端按配置的字号/行距/每行字数分页，Kindle 端只显示一页文字
 - 页面底部两个大按钮：**上一页 / 下一页**；点击屏幕左半边 / 右半边也可翻页（纯链接实现，无 JavaScript）

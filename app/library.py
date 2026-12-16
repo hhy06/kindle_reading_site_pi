@@ -147,8 +147,7 @@ class Library(object):
 
     def browse(self, root_index, rel):
         target, rel_path, root = self.resolve_dir(root_index, rel)
-        dirs = []
-        files = []
+        entries = []
         try:
             iterator = os.scandir(target)
         except OSError as exc:
@@ -171,39 +170,35 @@ class Library(object):
                 child_rel = posixpath.join(rel_path, name) if rel_path else name
                 label = display_name(name)
                 try:
-                    if entry.is_dir(follow_symlinks=True):
-                        dirs.append({
-                            "name": label,
-                            "rel": child_rel,
-                            "type": "dir",
-                        })
-                        continue
-                    if not entry.is_file(follow_symlinks=True):
-                        continue
-                    if not self.is_book_name(name):
-                        continue
+                    is_dir = entry.is_dir(follow_symlinks=True)
+                    if not is_dir:
+                        if not entry.is_file(follow_symlinks=True):
+                            continue
+                        if not self.is_book_name(name):
+                            continue
                     stat = entry.stat(follow_symlinks=True)
                 except OSError:
                     continue
-                files.append({
+                item = {
                     "name": label,
                     "rel": child_rel,
-                    "size": stat.st_size,
-                    "size_text": human_size(stat.st_size),
                     "mtime": stat.st_mtime,
-                    "type": "file",
-                })
+                    "type": "dir" if is_dir else "file",
+                }
+                if not is_dir:
+                    item["size"] = stat.st_size
+                    item["size_text"] = human_size(stat.st_size)
+                entries.append(item)
 
-        dirs.sort(key=lambda item: item["name"].lower())
-        files.sort(key=lambda item: item["name"].lower())
+        # 最新修改/创建的在最上面；同一时间的按文件名排
+        entries.sort(key=lambda item: (-item["mtime"], item["name"].lower()))
         parent = posixpath.dirname(rel_path) if rel_path else None
         return {
             "root": root,
             "rel": rel_path,
             "parent": parent,
-            "dirs": dirs,
-            "files": files,
-            "empty": not dirs and not files,
+            "entries": entries,
+            "empty": not entries,
         }
 
 
