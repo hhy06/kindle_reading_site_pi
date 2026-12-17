@@ -12,6 +12,6 @@
   "reading": {
     "font_size": 20,
     "chars_per_line": 26,
-    "lines_per_page": 20
+    "lines_per_page": 0
   }
 }

@@ -1,6 +1,6 @@
 # Kindle 在线阅读站
 
-一个专门给 Kindle 自带浏览器使用的在线阅读服务：**服务端分页、无 JavaScript、极简 HTML**，阅读进度存在服务器上。
+一个专门给 Kindle 自带浏览器使用的在线阅读服务：**服务端分页、极简 HTML、内联小脚本**，阅读进度存在服务器上。
 
 - 部署目标：树莓派（Python 3.7，calibre 已安装）
 - 本机开发：Windows 11（Python 3.7+ 均可，本项目无第三方依赖）
@@ -11,9 +11,12 @@
 - 首页列出 `config.json` 中配置的多个书库根目录
 - 像 `python -m http.server` 一样逐级浏览目录；文件和文件夹按最近修改时间排序，最新的在最上方
 - 支持 `.txt`、`.epub`、`.html` 直接解析；`.mobi`、`.azw3`、`.azw`、`.prc`、`.pdf` 通过 calibre 的 `ebook-convert` 转文本
-- 服务端按配置的字号/行距/每行字数分页，Kindle 端只显示一页文字
-- 页面底部两个大按钮：**上一页 / 下一页**；点击屏幕左半边 / 右半边也可翻页（纯链接实现，无 JavaScript）
-- 每本书一个阅读进度，不区分阅读终端；下次打开自动回到上次页码
+- **屏幕自适应分页**：按浏览器视口宽高缩放字号/列宽，按可用高度计算每页行数，不再使用固定列宽
+- **设备尺寸设置**：首页/阅读页的“屏幕尺寸/屏幕”入口可选择 Kindle 预设、输入自定义宽高，或自动检测当前浏览器视口；结果保存在 cookie `ks_screen` 里
+- 首次访问时页面里的内联脚本会把 `window.innerWidth × window.innerHeight` 自动写入 cookie 并刷新一次，使排版直接匹配当前视口
+- 如果实际视口比 cookie 记录的更小，阅读页会临时缩小字号/行距，保证一页内容和底部翻页按钮都能显示
+- 页面底部两个大按钮：**上一页 / 下一页**；点击屏幕左半边 / 右半边也可翻页（纯链接实现）
+- 每本书一个阅读进度，进度以全书字符偏移记录，换设备、换屏幕尺寸都会回到同一段内容（允许一页左右误差）
 - 首页提供“继续阅读”；书名直接使用原始文件名（含扩展名），与目录中看到的一致
 - 自动识别章节标题（EPUB 的 h1/h2/h3、TXT 的“第 X 章”等），提供目录页
 - 转换和分页结果缓存到本地，第二次打开同一本书几乎无需等待
@@ -24,7 +27,7 @@
 run.py                    入口
 config.json               树莓派部署配置
 config.dev.json           本机开发配置
-app/config.py             配置加载
+app/config.py             配置加载、按屏幕计算排版参数
 app/library.py            目录浏览、路径安全
 app/extract.py            txt/epub 解析、calibre 转换、文本缓存
 app/pages.py              服务端分页
@@ -43,11 +46,17 @@ python run.py --config config.dev.json
 
 打开 <http://127.0.0.1:8473/>，可以看到 `samples/` 里的示例书。
 
+冒烟测试（需要服务已启动）：
+
+```powershell
+python tools\smoke_test.py http://127.0.0.1:8473
+```
+
 本机没有安装 calibre 时，`.mobi` / `.azw3` / `.pdf` 会提示缺少 `ebook-convert`；`.txt` 和 `.epub` 不受影响。
 
 ## 配置说明
 
-所有阅读排版都在 `config.json` 里，Kindle 页面不提供设置入口。
+`config.json` 里保留基准排版参数，以及可选的设备预设：
 
 ```json
 {
@@ -58,15 +67,31 @@ python run.py --config config.dev.json
   ],
   "reading": {
     "font_family": "serif",
+    "reference_width": 758,
     "font_size": 20,
     "line_height": 1.45,
     "chars_per_line": 26,
-    "lines_per_page": 20,
-    "page_slack": 0.86,
+    "lines_per_page": 0,
+    "page_slack": 0.94,
     "paragraph_indent": 2,
     "text_align": "justify",
     "background": "#ffffff",
     "foreground": "#111111"
+  },
+  "screen": {
+    "cookie": "ks_screen",
+    "default_width": 758,
+    "default_height": 1024,
+    "min_width": 240,
+    "max_width": 4096,
+    "min_height": 320,
+    "max_height": 4096,
+    "presets": [
+      { "id": "kpw", "name": "Kindle Paperwhite（6 寸）", "width": 758, "height": 1024 },
+      { "id": "kpw4", "name": "Kindle Paperwhite 4/5（300ppi）", "width": 1072, "height": 1448 },
+      { "id": "oasis", "name": "Kindle Oasis（7 寸）", "width": 1264, "height": 1680 },
+      { "id": "basic", "name": "Kindle 入门版", "width": 600, "height": 800 }
+    ]
   }
 }
 ```
@@ -75,25 +100,35 @@ python run.py --config config.dev.json
 | --- | --- |
 | `roots[].path` | 书库根目录，可写绝对路径；相对路径相对于 `config.json` 所在目录。目录不存在时自动忽略 |
 | `library.extensions` | 列表里显示哪些后缀 |
-| `reading.font_size` | 正文字号（px） |
+| `reading.reference_width` | 基准屏宽（对应 Paperwhite 的 758px）；其他屏幕按 `视口宽 / reference_width` 等比缩放字号和列宽（系数限制在 0.6–2.5） |
+| `reading.font_size` | 基准正文字号（px），实际字号 = `round(font_size × 缩放系数)`，最小 12px |
 | `reading.line_height` | 行高倍数 |
-| `reading.chars_per_line` | 一行大约能放几个**汉字**（英文按半个字宽计算）。页面列宽会固定为 `font_size × chars_per_line`，所以服务端分页和浏览器换行基本一致 |
-| `reading.lines_per_page` | 一页大约放几行 |
-| `reading.page_slack` | 页面余量，`0.85`–`0.95` 比较稳妥；最后一行被截断就调小 |
+| `reading.chars_per_line` | 一行大约能放几个**汉字**（英文按半个字宽计算）。实际列宽固定为 `chars_per_line × 字号`，保证服务端分页和浏览器换行基本一致 |
+| `reading.lines_per_page` | `0` 表示按视口高度自动计算；大于 0 时作为每页行数上限 |
+| `reading.page_slack` | 页面余量，默认 `0.94`；留出余量防止最后一行被截掉，溢出时前端还会临时缩小字号 |
 | `reading.paragraph_indent` | 段首缩进（汉字宽度），设为 `0` 可关闭 |
+| `screen.default_width` / `default_height` | 没有 cookie 时的默认视口尺寸 |
+| `screen.min_*` / `max_*` | 自定义尺寸允许的范围 |
+| `screen.presets` | `/screen` 页面显示的预设设备列表，可自行增删 |
 | `cache.convert_timeout` | 单本书转换超时（秒） |
 | `progress.recent_limit` | 首页“继续阅读”显示几条 |
 
-页面列宽约为 `font_size × chars_per_line + 24` 像素。旧款 Kindle 的可视宽度通常在 600px 左右，建议这个值不要超过 600；如果出现左右横向滚动，优先减小 `font_size` 或 `chars_per_line`。
+排版计算方式：
 
-修改分页相关配置后，旧分页缓存会自动失效并重新分页；文本提取缓存和阅读进度保留。
+- 列宽 = `字号 × chars_per_line + 左右内边距`，页面水平居中；Paperwhite 和 Oasis 会保持相同的阅读比例，Oasis 自动使用更大的字号和更宽的列
+- 每页行数 = `(视口高 - 上下内边距 - 底部导航高度) / (字号 × line_height)` 向下取整，再乘 `page_slack`
+- 分页时每段按整行向上取整，避免小数余量累积后把最后几行挤出屏幕
+- 修改分页相关配置后，旧分页缓存会自动失效并重新分页；文本提取缓存和阅读进度保留
 
-如果 Kindle 上发现**一页的文字超出了屏幕**（底部按钮需要滚动才能看到），优先：
-1. 调小 `lines_per_page`（例如 20）；
-2. 调小 `page_slack`（例如 0.82）；
-3. 调小 `font_size`（例如 19）。
+### 在 Kindle 上调整屏幕尺寸
 
-反之，如果页面底部空白太多，就逐步调大 `lines_per_page`。
+打开首页或阅读页底部的 **调整屏幕尺寸 / 屏幕**：
+
+- 可以直接选择预设设备（Paperwhite、Kindle Paperwhite 4/5、Oasis、入门版）
+- 也可以手动输入宽度和高度（浏览器视口 CSS 像素）
+- 或者点 **自动检测本机视口**，使用浏览器当前的 `innerWidth × innerHeight`
+
+尺寸保存在 cookie `ks_screen=宽x高` 中（有效期一年）。如果页面底部还是被截掉，通常说明实际视口比 cookie 记录的小：点自动检测，或把高度改小；阅读页内联脚本也会在检测到溢出时临时缩小字号/行距。如果页面下方空白太多，可以用自动检测确认尺寸是否正确，或适当调大 `page_slack`。
 
 ## 部署到树莓派
 
@@ -105,7 +140,7 @@ powershell -ExecutionPolicy Bypass -File deploy\deploy.ps1
 
 脚本会：
 
-1. 把 `run.py`、`app/`、`config.json` 同步到 `/home/pi/software/kindle_reading`
+1. 把 `run.py`、`app/`、`config.json`、`README.md` 同步到 `/home/pi/software/kindle_reading`
 2. 安装 `deploy/kindle-reading.service`，设置开机自启并（重新）启动
 3. 保留远端的 `data/`（缓存和阅读进度不会被覆盖）
 
@@ -147,14 +182,17 @@ http://192.168.1.99:8473/
 | 路径 | 内容 |
 | --- | --- |
 | `data/cache/text/<id>.json` | 提取后的正文块，按文件大小和修改时间失效 |
-| `data/cache/pages/<id>-<layout>.json(l)` | 分页结果，按排版参数失效 |
-| `data/progress.db` | 书籍索引与每本书的阅读进度 |
+| `data/cache/pages/<id>-<layout>.json(l)` | 某个屏幕排版下的分页结果，按排版参数失效；其中记录每页起始字符偏移 |
+| `data/progress.db` | 书籍索引与每本书的阅读进度（页码、总页数、字符偏移、全书长度） |
 
 删除 `data/` 即清空缓存和进度。替换书文件后，缓存会自动失效，进度仍按原书保留（页码会做范围修正）。
+
+阅读进度以全书字符偏移为准：打开书时把保存的偏移映射到当前屏幕排版所在的页，因此 KPW 和 Oasis 之间切换不会丢失位置；旧版本只有页码的进度会按比例迁移一次。
 
 ## 实现说明
 
 - 后端仅使用 Python 标准库：`http.server`、`sqlite3`、`zipfile`、`html.parser`
-- 页面 CSS 内联，没有外部字体、图片、脚本请求
-- 服务端按字宽分页，页面通过普通链接翻页；进度在每次页面请求时写入 SQLite
+- 页面 CSS 和脚本全部内联，没有外部字体、图片、脚本请求
+- 服务端按字宽和整数行分页，翻页通过普通链接完成；禁用 JavaScript 时仍可正常翻页和记录进度
+- 阅读页内联脚本只做两件事：首次访问时检测视口写入 cookie；内容超过视口时临时缩小字号/行距。它不做前端分页
 - 首次打开 mobi/azw3/pdf 时会在后台转换，页面每 3 秒自动刷新，避免浏览器长时间等待

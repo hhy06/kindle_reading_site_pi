@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS progress (
     book_id TEXT PRIMARY KEY,
     page INTEGER NOT NULL,
     total INTEGER NOT NULL DEFAULT 0,
+    offset INTEGER NOT NULL DEFAULT 0,
+    length INTEGER NOT NULL DEFAULT 0,
     updated TEXT NOT NULL
 );
 
@@ -66,6 +68,19 @@ class Store(object):
             os.makedirs(parent, exist_ok=True)
         with self._connect() as connection:
             connection.executescript(SCHEMA)
+            columns = [
+                row["name"] for row in connection.execute(
+                    "PRAGMA table_info(progress)"
+                ).fetchall()
+            ]
+            if "offset" not in columns:
+                connection.execute(
+                    "ALTER TABLE progress ADD COLUMN offset INTEGER NOT NULL DEFAULT 0"
+                )
+            if "length" not in columns:
+                connection.execute(
+                    "ALTER TABLE progress ADD COLUMN length INTEGER NOT NULL DEFAULT 0"
+                )
 
     @contextmanager
     def _connect(self):
@@ -136,23 +151,26 @@ class Store(object):
     def get_progress(self, bid):
         with self._connect() as connection:
             row = connection.execute(
-                "SELECT book_id, page, total, updated FROM progress WHERE book_id = ?",
+                "SELECT book_id, page, total, offset, length, updated "
+                "FROM progress WHERE book_id = ?",
                 (bid,),
             ).fetchone()
         return dict(row) if row else None
 
-    def save_progress(self, bid, page, total):
+    def save_progress(self, bid, page, total, offset=0, length=0):
         with self._connect() as connection:
             connection.execute(
-                "INSERT OR REPLACE INTO progress (book_id, page, total, updated) "
-                "VALUES (?, ?, ?, ?)",
-                (bid, page, total, _now()),
+                "INSERT OR REPLACE INTO progress "
+                "(book_id, page, total, offset, length, updated) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (bid, page, total, int(offset or 0), int(length or 0), _now()),
             )
 
     def recent(self, limit=8):
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT b.id, b.path, b.title, p.page, p.total, p.updated "
+                "SELECT b.id, b.path, b.title, p.page, p.total, "
+                "p.offset, p.length, p.updated "
                 "FROM progress p JOIN books b ON b.id = p.book_id "
                 "ORDER BY p.updated DESC LIMIT ?", (int(limit),),
             ).fetchall()

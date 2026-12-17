@@ -5,6 +5,7 @@
 """
 
 import html
+import http.client
 import re
 import sys
 import urllib.error
@@ -15,10 +16,35 @@ import urllib.request
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8473").rstrip("/")
 
 
-def get(path):
+def get(path, cookie=None):
     url = path if path.startswith("http") else BASE + path
-    with urllib.request.urlopen(url, timeout=30) as response:
+    headers = {"Cookie": cookie} if cookie else {}
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=30) as response:
         return response.status, response.geturl(), response.read().decode("utf-8")
+
+
+def request_no_redirect(path):
+    """返回 (status, headers) 而不自动跟随 302。"""
+    parsed = urllib.parse.urlparse(BASE)
+    connection = http.client.HTTPConnection(
+        parsed.hostname, parsed.port or 80, timeout=30,
+    )
+    try:
+        connection.request("GET", path)
+        response = connection.getresponse()
+        response.read()
+        return response.status, response.getheaders()
+    finally:
+        connection.close()
+
+
+def header_value(headers, name):
+    wanted = name.lower()
+    for key, value in headers:
+        if key.lower() == wanted:
+            return value
+    return ""
 
 
 def hrefs(body):
@@ -31,9 +57,9 @@ def check(condition, message):
     print("ok -", message)
 
 
-def find_read_url(body):
+def find_next_link(body):
     for href in hrefs(body):
-        if href.startswith("/read?"):
+        if href.startswith("/read?") and "page=2" in href:
             return href
     return None
 
@@ -42,10 +68,37 @@ def main():
     status, _, body = get("/")
     check(status == 200, "首页可访问")
     check("示例书库" in body, "首页显示书库")
+    check('href="/screen' in body, "首页有屏幕尺寸入口")
+    check("<script" in body.lower(), "页面含内联视口检测脚本")
+    check(not re.search(r"<script[^>]+src=", body, re.I), "没有外部脚本")
 
     status, _, body = get("/browse?root=0")
     check("读书示例.txt" in body, "目录显示 txt")
     check("示例书.epub" in body, "目录显示 epub")
+
+    # 屏幕尺寸页面与 cookie
+    status, _, body = get("/screen")
+    check(status == 200 and "Kindle Oasis" in body, "屏幕尺寸页显示预设设备")
+    check('action="/screen"' in body, "屏幕尺寸页有自定义输入表单")
+    check("自动检测" in body, "屏幕尺寸页有自动检测按钮")
+
+    status, headers = request_no_redirect(
+        "/screen?" + urllib.parse.urlencode({"preset": "oasis", "back": "/browse?root=0"}),
+    )
+    check(status == 302, "选择预设后跳转")
+    check("ks_screen=1264x1680" in header_value(headers, "Set-Cookie"),
+          "预设尺寸写入 cookie")
+    check(header_value(headers, "Location") == "/browse?root=0",
+          "保存尺寸后返回原页面")
+
+    status, headers = request_no_redirect(
+        "/screen?" + urllib.parse.urlencode({"w": 900, "h": 1200, "back": "/"}),
+    )
+    check(status == 302 and "ks_screen=900x1200" in header_value(headers, "Set-Cookie"),
+          "自定义尺寸写入 cookie")
+
+    status, _, body = get("/screen?" + urllib.parse.urlencode({"w": 10, "h": 10}))
+    check(status == 200 and "尺寸超出范围" in body, "非法尺寸给出明确提示")
 
     # TXT 打开 + 翻页 + 进度
     open_url = "/open?" + urllib.parse.urlencode({"root": 0, "path": "读书示例.txt"})
@@ -55,7 +108,10 @@ def main():
     # 进度可能来自上一次测试，这里显式从第 1 页开始
     status, _, body = get("/read?" + urllib.parse.urlencode({"book": book_id, "page": 1}))
     check(status == 200 and "第 1 /" in body, "打开 txt 进入第 1 页")
-    check("<script" not in body.lower(), "阅读页没有 JavaScript")
+    check("FIT_PAGE = true" in body, "阅读页启用溢出时临时缩小字号")
+    check(not re.search(r"<script[^>]+src=", body, re.I), "阅读页脚本为内联")
+    check("max-width: 544px" in body and "font-size: 20px" in body,
+          "默认 Paperwhite 尺寸使用 20px 字号与 544px 列宽")
     check(
         'class="tap prev"' not in body and 'class="tap next"' in body,
         "第一页只有右半屏下一页热区",
@@ -66,11 +122,7 @@ def main():
     total = int(match.group(1))
     check(total > 1, "txt 被分成多页")
 
-    next_link = None
-    for href in hrefs(body):
-        if href.startswith("/read?") and "page=2" in href:
-            next_link = href
-            break
+    next_link = find_next_link(body)
     check(bool(next_link), "存在下一页链接")
     status, _, body2 = get(next_link)
     check("第 2 /" in body2, "翻到第 2 页")
@@ -81,6 +133,28 @@ def main():
 
     status, _, body3 = get("/read?" + urllib.parse.urlencode({"book": book_id}))
     check("第 2 /" in body3, "重新打开回到第 2 页（进度已保存）")
+
+    status, _, home = get("/")
+    check(('href="/read?book=%s"' % book_id) in home,
+          "首页继续阅读链接不带旧排版页码")
+
+    # 换屏幕尺寸：排版随屏幕变化，进度按字符偏移保留
+    status, _, oasis = get(
+        "/read?" + urllib.parse.urlencode({"book": book_id}),
+        cookie="ks_screen=1264x1680",
+    )
+    check(status == 200, "Oasis 尺寸可打开阅读页")
+    check("font-size: 33px" in oasis and "max-width: 898px" in oasis,
+          "Oasis 尺寸放大字号和列宽")
+    check("第 2 /" in oasis, "换到 Oasis 尺寸后进度保持")
+
+    status, _, small = get(
+        "/read?" + urllib.parse.urlencode({"book": book_id}),
+        cookie="ks_screen=600x800",
+    )
+    check(status == 200 and "font-size: 16px" in small,
+          "小屏尺寸按宽度缩小字号")
+    check("第 2 /" in small, "换到小屏尺寸后进度保持")
 
     # EPUB
     open_url = "/open?" + urllib.parse.urlencode({"root": 0, "path": "示例书.epub"})
