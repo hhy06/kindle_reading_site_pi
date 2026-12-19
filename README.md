@@ -34,6 +34,7 @@ app/pages.py              服务端分页
 app/store.py              SQLite 书籍索引与阅读进度
 app/web.py                HTTP 服务与页面
 samples/                  本地测试用书
+restart.sh                在树莓派上重启 kindle-reading 服务
 deploy/                   树莓派 systemd 服务与部署脚本
 data/                     运行时生成（缓存、进度库），不参与部署
 ```
@@ -132,17 +133,38 @@ python tools\smoke_test.py http://127.0.0.1:8473
 
 ## 部署到树莓派
 
-前提：本机已能免密 `ssh 192.168.1.99 -l pi`，树莓派上已安装 `calibre`（`ebook-convert` 可用）。
+前提：本机与树莓派都能通过 SSH 访问 GitHub 仓库 `git@github.com:hhy06/kindle_reading_site_pi.git`，树莓派上已安装 `calibre`（`ebook-convert` 可用）。
+
+Windows 与树莓派部署目录共用 GitHub 的 `master` 分支，生产 `config.json` 和 `restart.sh` 都在版本控制中；`data/` 被 `.gitignore` 忽略，拉取不会覆盖缓存和阅读进度。
+
+在 Windows 修改后同步到树莓派：
+
+```powershell
+git add -A
+git commit -m "说明改动"
+git push origin master
+
+ssh pi@192.168.1.99 "cd /home/pi/software/kindle_reading && git pull --ff-only origin master && ./restart.sh"
+```
+
+也可以使用一键部署脚本（要求本地和树莓派工作区都已提交且干净）：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\deploy.ps1
 ```
 
-脚本会：
+脚本会先推送 `master` 到 GitHub，再让树莓派 `git pull --ff-only`，安装 `deploy/kindle-reading.service`、`enable` 并重启 `kindle-reading`；不再使用 `scp` 覆盖文件。
 
-1. 把 `run.py`、`app/`、`config.json`、`README.md` 同步到 `/home/pi/software/kindle_reading`
-2. 安装 `deploy/kindle-reading.service`，设置开机自启并（重新）启动
-3. 保留远端的 `data/`（缓存和阅读进度不会被覆盖）
+在树莓派修改后同步回 Windows：
+
+```bash
+cd /home/pi/software/kindle_reading
+git add -A
+git commit -m "说明改动"
+git push origin master
+```
+
+然后在 Windows 执行 `git pull --ff-only origin master`。生产配置以 `config.json` 为准；本地开发用 `config.dev.json`，不要把开发配置推到 `config.json`。
 
 服务已注册为 systemd 服务 `kindle-reading`，并已 `enable` 开机自启；`Restart=always` 会在进程异常退出 3 秒后自动拉起。
 
